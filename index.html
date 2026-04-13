@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prince Henry's Party</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.10/babel.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; padding: 0; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState } = React;
+
+    // =====================================================================
+    // DATA
+    // =====================================================================
+    const CHARS = [
+      { id: "jack",         name: "Jack",         emoji: "🧑", bg: "#bbf7d0", border: "#15803d", text: "#14532d", desc: "Zack's brother"  },
+      { id: "zack",         name: "Zack",         emoji: "👦", bg: "#bfdbfe", border: "#1d4ed8", text: "#1e3a8a", desc: "Jack's brother"  },
+      { id: "prince_henry", name: "Prince Henry", emoji: "🤴", bg: "#e9d5ff", border: "#7c3aed", text: "#4c1d95", desc: "The Prince"       },
+      { id: "nora",         name: "Nora",         emoji: "👧", bg: "#fed7aa", border: "#c2410c", text: "#7c2d12", desc: "A guest"          },
+      { id: "lady_emily",   name: "Lady Emily",   emoji: "👸", bg: "#fce7f3", border: "#be185d", text: "#831843", desc: "The Lady"         },
+      { id: "maya",         name: "Maya",         emoji: "🧒", bg: "#a5f3fc", border: "#0e7490", text: "#164e63", desc: "A guest"          },
+    ];
+
+    const gc = (id) => CHARS.find((c) => c.id === id);
+
+    const TOP_SEATS = ["top_left", "top_center", "top_right"];
+    const BOT_SEATS = ["bottom_left", "bottom_center", "bottom_right"];
+    const ALL_SEATS = [...TOP_SEATS, ...BOT_SEATS];
+
+    const VALID_SEATINGS = [
+      { top_left: "jack",  top_center: "prince_henry", top_right: "nora",
+        bottom_left: "zack",  bottom_center: "lady_emily",   bottom_right: "maya"  },
+      { top_left: "zack",  top_center: "lady_emily",   top_right: "maya",
+        bottom_left: "jack",  bottom_center: "prince_henry", bottom_right: "nora"  },
+      { top_left: "nora",  top_center: "prince_henry", top_right: "jack",
+        bottom_left: "maya",  bottom_center: "lady_emily",   bottom_right: "zack"  },
+      { top_left: "maya",  top_center: "lady_emily",   top_right: "zack",
+        bottom_left: "nora",  bottom_center: "prince_henry", bottom_right: "jack"  },
+    ];
+
+    const DEFAULT_SEATING = VALID_SEATINGS[0];
+
+    const ITEMS = [
+      { id: "plate",  name: "Plate",  emoji: "🍽️", count: 1 },
+      { id: "cup",    name: "Cup",    emoji: "☕",  count: 1 },
+      { id: "napkin", name: "Napkin", emoji: "🧻",  count: 1 },
+      { id: "knife",  name: "Knife",  emoji: "🔪",  count: 1 },
+      { id: "spoon",  name: "Spoon",  emoji: "🥄",  count: 2 },
+    ];
+
+    const CORRECT_ITEMS = {
+      jack: "napkin", zack: "spoon", prince_henry: "plate",
+      nora: "knife",  lady_emily: "cup", maya: "spoon",
+    };
+
+    const SEATING_CLUES = [
+      "The brothers (Jack and Zack) are sitting opposite each other.",
+      "Prince Henry is sitting between Jack and Nora.",
+      "Maya and Lady Emily are sitting next to each other.",
+      "Lady Emily is sitting opposite her cousin.",
+      "Nora is sitting opposite Maya.",
+    ];
+
+    const ITEM_CLUES = [
+      "Lady Emily is missing something she can drink from.",
+      "Prince Henry is not missing a spoon or a knife.",
+      "One of the brothers is missing a napkin.",
+      "Nora is missing something she can cut with.",
+      "One person missing a spoon is sitting opposite the person missing a knife.",
+      "The person missing a cup is sitting between the two people missing a spoon.",
+    ];
+
+    const PHASES = ["intro", "seating", "items", "celebration"];
+    const PHASE_LABELS = {
+      intro:       "👋 Meet the Guests",
+      seating:     "🪑 Part 1: Who Sits Where?",
+      items:       "🔍 Part 2: What's Missing?",
+      celebration: "🏆 Celebration!",
+    };
+
+    // =====================================================================
+    // TOUCH-SAFE BUTTON BASE STYLE
+    // =====================================================================
+    const touchBtn = {
+      touchAction: "manipulation",
+      WebkitTapHighlightColor: "transparent",
+      userSelect: "none",
+      cursor: "pointer",
+      fontFamily: "'Georgia',serif",
+    };
+
+    // =====================================================================
+    // STYLES
+    // =====================================================================
+    const S = {
+      pageBg: {
+        minHeight: "100vh",
+        background: "linear-gradient(135deg,#dbeafe 0%,#fef9c3 50%,#dcfce7 100%)",
+        fontFamily: "'Georgia',serif",
+        paddingTop: 68,
+        userSelect: "none",
+        overscrollBehavior: "none",
+      },
+      cluePanel: {
+        flex: "0 0 272px",
+        background: "rgba(255,255,255,.95)",
+        borderRadius: 20,
+        padding: "16px 18px",
+        border: "3px solid #93c5fd",
+        boxShadow: "0 4px 16px rgba(0,0,0,.1)",
+        alignSelf: "flex-start",
+      },
+      interactBox: {
+        background: "rgba(255,255,255,.88)",
+        borderRadius: 16,
+        padding: "14px 16px",
+        border: "2px solid #e5e7eb",
+        marginBottom: 12,
+      },
+      btn: (active, color = "#16a34a") => ({
+        ...touchBtn,
+        padding: "13px 26px", borderRadius: 14,
+        fontWeight: "bold", fontSize: "1rem",
+        border: "none", minHeight: 52,
+        background: active ? color : "#9ca3af",
+        color: "white",
+        boxShadow: active ? `0 4px 12px ${color}55` : "none",
+        transition: "transform .1s, box-shadow .1s",
+      }),
+    };
+
+    // =====================================================================
+    // NAVIGATION BAR
+    // =====================================================================
+    function NavBar({ phase, setPhase, seatPassed, itemPassed }) {
+      const idx     = PHASES.indexOf(phase);
+      const canBack = idx > 0;
+      const canFwd  = idx < PHASES.length - 1 &&
+        !(PHASES[idx + 1] === "celebration") &&
+        !(PHASES[idx + 1] === "items" && !seatPassed);
+
+      const arrowBtnStyle = (enabled) => ({
+        ...touchBtn,
+        padding: "10px 20px", borderRadius: 12, fontWeight: "bold",
+        fontSize: "1rem",
+        border: `2px solid ${enabled ? "rgba(255,255,255,.55)" : "rgba(255,255,255,.15)"}`,
+        minHeight: 48, minWidth: 90,
+        background: enabled ? "rgba(255,255,255,.22)" : "rgba(255,255,255,.06)",
+        color: enabled ? "white" : "rgba(255,255,255,.28)",
+        transition: "all .15s",
+      });
+
+      const phaseReachable = (p) => {
+        if (p === "intro") return true;
+        if (p === "seating") return true;
+        if (p === "items") return seatPassed;
+        if (p === "celebration") return itemPassed;
+        return false;
+      };
+
+      return (
+        <div style={{
+          position: "fixed", top: 0, left: 0, right: 0, zIndex: 1000,
+          background: "linear-gradient(90deg,#1e1b4b,#4c1d95,#7c3aed)",
+          padding: "8px 16px", display: "flex", alignItems: "center",
+          justifyContent: "space-between", gap: 10,
+          boxShadow: "0 4px 16px rgba(76,29,149,.5)",
+          userSelect: "none",
+        }}>
+          <button
+            style={arrowBtnStyle(canBack)}
+            onClick={canBack ? () => setPhase(PHASES[idx - 1]) : undefined}
+          >
+            ◀ Back
+          </button>
+
+          <div style={{ flex: 1, textAlign: "center" }}>
+            <div style={{ color: "#fef9c3", fontWeight: "bold", fontSize: "1rem", lineHeight: 1.2 }}>
+              {PHASE_LABELS[phase]}
+            </div>
+            {/* Phase dots */}
+            <div style={{ display: "flex", gap: 6, justifyContent: "center", marginTop: 5 }}>
+              {PHASES.map((p, i) => {
+                const reachable = phaseReachable(p);
+                return (
+                  <button
+                    key={p}
+                    onClick={reachable ? () => setPhase(p) : undefined}
+                    style={{
+                      ...touchBtn,
+                      width: i === idx ? 28 : 14, height: 14, borderRadius: 7,
+                      border: "none", padding: 0,
+                      background: i === idx ? "#fbbf24" : reachable ? "rgba(255,255,255,.5)" : "rgba(255,255,255,.18)",
+                      transition: "all .2s",
+                      cursor: reachable ? "pointer" : "default",
+                      boxSizing: "content-box",
+                      outline: "8px solid transparent",
+                    }}
+                  />
+                );
+              })}
+            </div>
+          </div>
+
+          <button
+            style={arrowBtnStyle(canFwd)}
+            onClick={canFwd ? () => setPhase(PHASES[idx + 1]) : undefined}
+          >
+            Next ▶
+          </button>
+        </div>
+      );
+    }
+
+    // =====================================================================
+    // SEAT BUTTON
+    // =====================================================================
+    function SeatBtn({ seatId, charId, selChar, checked, result, onClick }) {
+      const char    = charId ? gc(charId) : null;
+      const isEmpty = !charId;
+      const isTarget = !!selChar && isEmpty;
+
+      let border = isEmpty ? "#d1d5db" : char.border;
+      let bg     = isEmpty ? "rgba(255,255,255,.7)" : char.bg;
+      let shadow = "0 2px 8px rgba(0,0,0,.09)";
+
+      if (isTarget) {
+        border = "#f59e0b"; bg = "#fefce8";
+        shadow = "0 0 0 4px rgba(245,158,11,.3), 0 0 20px rgba(245,158,11,.5)";
+      }
+      if (checked && charId) {
+        border = result ? "#16a34a" : "#dc2626";
+        shadow = result ? "0 0 0 4px rgba(22,163,74,.35)" : "0 0 0 4px rgba(220,38,38,.35)";
+      }
+
+      return (
+        <button onClick={onClick} style={{
+          ...touchBtn,
+          width: 118, height: 104, borderRadius: 18,
+          border: `3px solid ${border}`, background: bg, boxShadow: shadow,
+          display: "flex", flexDirection: "column",
+          alignItems: "center", justifyContent: "center", gap: 2,
+          transition: "box-shadow .15s, border-color .15s, transform .1s",
+          position: "relative", padding: 4,
+          WebkitTouchCallout: "none",
+        }}>
+          {char ? (
+            <>
+              <span style={{ fontSize: "2.1rem", lineHeight: 1 }}>{char.emoji}</span>
+              <span style={{ fontSize: ".75rem", fontWeight: "bold", color: char.text, textAlign: "center", lineHeight: 1.2 }}>
+                {char.name}
+              </span>
+              {checked && (
+                <span style={{ position: "absolute", top: 3, right: 6, fontSize: "1rem" }}>
+                  {result ? "✅" : "❌"}
+                </span>
+              )}
+            </>
+          ) : (
+            <>
+              <span style={{ fontSize: "2.1rem", opacity: isTarget ? .9 : .35, lineHeight: 1 }}>🪑</span>
+              {isTarget && <span style={{ fontSize: ".65rem", color: "#92400e", fontWeight: "bold" }}>Tap here!</span>}
+            </>
+          )}
+        </button>
+      );
+    }
+
+    // =====================================================================
+    // CHAR-ITEM BUTTON
+    // =====================================================================
+    function CharItemBtn({ charId, assignedItem, selItem, checked, onClick }) {
+      const char     = gc(charId);
+      const iDef     = ITEMS.find((i) => i.id === assignedItem);
+      const isTarget  = !!selItem && !assignedItem;
+      const isCorrect = checked && assignedItem === CORRECT_ITEMS[charId];
+      const isWrong   = checked && assignedItem && assignedItem !== CORRECT_ITEMS[charId];
+
+      let border = char.border;
+      let shadow = "0 2px 8px rgba(0,0,0,.09)";
+      if (isTarget)  { border = "#f59e0b"; shadow = "0 0 0 4px rgba(245,158,11,.3), 0 0 20px rgba(245,158,11,.5)"; }
+      if (isCorrect) { border = "#16a34a"; shadow = "0 0 0 4px rgba(22,163,74,.35)"; }
+      if (isWrong)   { border = "#dc2626"; shadow = "0 0 0 4px rgba(220,38,38,.35)"; }
+
+      return (
+        <button onClick={onClick} style={{
+          ...touchBtn,
+          width: 118, minHeight: 122, borderRadius: 18,
+          border: `3px solid ${border}`, background: char.bg, boxShadow: shadow,
+          display: "flex", flexDirection: "column",
+          alignItems: "center", justifyContent: "center", gap: 2,
+          transition: "box-shadow .15s, border-color .15s",
+          padding: 8, WebkitTouchCallout: "none",
+        }}>
+          <span style={{ fontSize: "1.85rem", lineHeight: 1 }}>{char.emoji}</span>
+          <span style={{ fontSize: ".72rem", fontWeight: "bold", color: char.text, textAlign: "center", lineHeight: 1.2 }}>
+            {char.name}
+          </span>
+          {iDef
+            ? <span style={{ fontSize: "1.75rem", marginTop: 2, lineHeight: 1 }}>{iDef.emoji}</span>
+            : <span style={{ fontSize: "1.4rem", opacity: .3, marginTop: 2, lineHeight: 1 }}>❓</span>
+          }
+          {checked && (
+            <span style={{ fontSize: ".9rem", lineHeight: 1 }}>
+              {isCorrect ? "✅" : assignedItem ? "❌" : ""}
+            </span>
+          )}
+          {isTarget && !assignedItem && (
+            <span style={{ fontSize: ".62rem", color: "#92400e", fontWeight: "bold" }}>Tap here!</span>
+          )}
+        </button>
+      );
+    }
+
+    // =====================================================================
+    // TABLE LAYOUT
+    // =====================================================================
+    function TableLayout({ topRow, botRow }) {
+      return (
+        <div style={{
+          background: "rgba(255,255,255,.78)", borderRadius: 20, padding: 16,
+          marginBottom: 16, border: "2px solid #e5e7eb",
+          boxShadow: "0 4px 16px rgba(0,0,0,.07)",
+        }}>
+          <p style={{ textAlign: "center", margin: "0 0 10px", fontSize: ".82rem", color: "#9ca3af", fontStyle: "italic" }}>
+            ← Seats facing the table →
+          </p>
+          <div style={{ display: "flex", justifyContent: "center", gap: 12, marginBottom: 12, flexWrap: "nowrap" }}>
+            {topRow}
+          </div>
+          <div style={{ display: "flex", justifyContent: "center", marginBottom: 12 }}>
+            <div style={{
+              width: "100%", maxWidth: 400, height: 54,
+              background: "linear-gradient(180deg,#b45309,#78350f)",
+              borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center",
+              color: "#fef9c3", fontWeight: "bold", fontSize: "1.15rem", letterSpacing: 6,
+              boxShadow: "0 6px 20px rgba(120,53,15,.45)", border: "2px solid #92400e",
+            }}>
+              ✦ THE TABLE ✦
+            </div>
+          </div>
+          <div style={{ display: "flex", justifyContent: "center", gap: 12, marginBottom: 8, flexWrap: "nowrap" }}>
+            {botRow}
+          </div>
+          <p style={{ textAlign: "center", margin: 0, fontSize: ".82rem", color: "#9ca3af", fontStyle: "italic" }}>
+            ← Seats facing the table →
+          </p>
+        </div>
+      );
+    }
+
+    // =====================================================================
+    // INTRO SCREEN
+    // =====================================================================
+    function IntroScreen() {
+      return (
+        <div style={{
+          minHeight: "calc(100vh - 68px)",
+          background: "linear-gradient(135deg,#1e1b4b 0%,#4c1d95 40%,#7c3aed 100%)",
+          display: "flex", flexDirection: "column", alignItems: "center",
+          justifyContent: "center", padding: 24, fontFamily: "'Georgia',serif",
+          userSelect: "none", overscrollBehavior: "none",
+        }}>
+          <div style={{ textAlign: "center", marginBottom: 24 }}>
+            <div style={{ fontSize: "4rem", marginBottom: 6 }}>🎉</div>
+            <h1 style={{ fontSize: "2.8rem", color: "#fef9c3", textShadow: "3px 3px 0 rgba(0,0,0,.3)", margin: 0 }}>
+              Prince Henry's Party
+            </h1>
+            <p style={{ color: "#c4b5fd", fontSize: "1.15rem", marginTop: 8 }}>
+              Cambridge Global English · Grade 3 · Unit 7.3
+            </p>
+          </div>
+
+          <div style={{
+            background: "rgba(251,191,36,.18)", border: "2px solid #fbbf24",
+            borderRadius: 14, padding: "10px 28px", marginBottom: 22, textAlign: "center",
+          }}>
+            <p style={{ color: "#fef9c3", fontSize: "1.05rem", margin: 0, lineHeight: 1.6 }}>
+              🎯 <strong>Today you will:</strong> read clues, talk with your partner, and solve two puzzles!
+            </p>
+          </div>
+
+          <div style={{
+            background: "rgba(255,255,255,.12)",
+            borderRadius: 24, padding: "20px 28px", marginBottom: 24,
+            border: "2px solid rgba(255,255,255,.22)", maxWidth: 860, width: "100%",
+          }}>
+            <p style={{ color: "#fef9c3", fontWeight: "bold", fontSize: "1.2rem", textAlign: "center", margin: "0 0 18px" }}>
+              👋 Meet the guests!
+            </p>
+            <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
+              {/* Mr Rabbit host card */}
+              <div style={{
+                background: "rgba(255,255,255,.18)", borderRadius: 18, padding: "14px 16px",
+                textAlign: "center", border: "2px solid rgba(255,255,255,.38)", minWidth: 108,
+              }}>
+                <div style={{ fontSize: "2.8rem" }}>🐰</div>
+                <div style={{ color: "white", fontWeight: "bold", fontSize: ".95rem", marginTop: 4 }}>Mr Rabbit</div>
+                <div style={{ color: "#c4b5fd", fontSize: ".75rem", marginTop: 2 }}>Host & Waiter</div>
+              </div>
+              {CHARS.map((c) => (
+                <div key={c.id} style={{
+                  background: c.bg, borderRadius: 18, padding: "14px 16px",
+                  textAlign: "center", border: `3px solid ${c.border}`, minWidth: 108,
+                }}>
+                  <div style={{ fontSize: "2.8rem" }}>{c.emoji}</div>
+                  <div style={{ color: c.text, fontWeight: "bold", fontSize: ".95rem", marginTop: 4 }}>{c.name}</div>
+                  <div style={{ color: "#6b7280", fontSize: ".75rem", marginTop: 2 }}>{c.desc}</div>
+                </div>
+              ))}
+            </div>
+            <p style={{ color: "#c4b5fd", fontSize: "1rem", textAlign: "center", margin: "16px 0 0" }}>
+              There are <strong style={{ color: "#fbbf24" }}>two puzzles</strong> to solve — use the clues and work together!
+            </p>
+          </div>
+
+          <p style={{ color: "#a78bfa", fontSize: "1.1rem", margin: 0, animation: "pulse 2s infinite" }}>
+            Press <strong style={{ color: "#fbbf24" }}>Next ▶</strong> above to begin!
+          </p>
+          <style>{`@keyframes pulse{0%,100%{opacity:1}50%{opacity:.55}}`}</style>
+        </div>
+      );
+    }
+
+    // =====================================================================
+    // CELEBRATION SCREEN
+    // =====================================================================
+    function CelebrationScreen({ seating, assigns }) {
+      const dispSeating = Object.keys(seating).length === 6 ? seating : DEFAULT_SEATING;
+
+      return (
+        <div style={{
+          minHeight: "calc(100vh - 68px)",
+          background: "linear-gradient(135deg,#1e1b4b 0%,#4c1d95 40%,#7c3aed 100%)",
+          display: "flex", flexDirection: "column", alignItems: "center",
+          justifyContent: "center", padding: 24, fontFamily: "'Georgia',serif",
+          textAlign: "center", userSelect: "none",
+        }}>
+          <div style={{ fontSize: "5.5rem", marginBottom: 10, animation: "bounce 1s ease-in-out 3" }}>🏆</div>
+          <style>{`@keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-16px)}}`}</style>
+          <h1 style={{ fontSize: "3.2rem", color: "#fef9c3", textShadow: "3px 3px 0 rgba(0,0,0,.3)", margin: "0 0 12px" }}>
+            Fantastic Work! 🎊
+          </h1>
+          <p style={{ fontSize: "1.5rem", color: "#e9d5ff", maxWidth: 580, lineHeight: 1.6, margin: "0 0 18px" }}>
+            You solved the mystery of<br />
+            <strong style={{ color: "#fbbf24", fontSize: "1.7rem" }}>Prince Henry's Party!</strong>
+          </p>
+          <div style={{ fontSize: "3rem", letterSpacing: 10, margin: "0 0 22px" }}>⭐ ⭐ ⭐ ⭐ ⭐</div>
+
+          <div style={{
+            background: "rgba(255,255,255,.12)", border: "2px solid rgba(255,255,255,.25)",
+            borderRadius: 22, padding: "20px 28px", maxWidth: 780, width: "100%", marginBottom: 28,
+          }}>
+            <p style={{ color: "#c4b5fd", fontWeight: "bold", fontSize: "1.1rem", margin: "0 0 16px" }}>
+              ✅ Here's what you discovered:
+            </p>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
+              {ALL_SEATS.map((sid) => {
+                const charId = dispSeating[sid];
+                if (!charId) return null;
+                const c    = gc(charId);
+                const itId = assigns[charId] || CORRECT_ITEMS[charId];
+                const it   = ITEMS.find((i) => i.id === itId);
+                return (
+                  <div key={sid} style={{
+                    background: c.bg, borderRadius: 14, padding: "10px 14px",
+                    border: `2px solid ${c.border}`, textAlign: "center", minWidth: 100,
+                  }}>
+                    <div style={{ fontSize: "2rem" }}>{c.emoji}</div>
+                    <div style={{ fontSize: ".8rem", fontWeight: "bold", color: c.text, marginTop: 2 }}>{c.name}</div>
+                    <div style={{ fontSize: "1.7rem", margin: "4px 0 2px" }}>{it.emoji}</div>
+                    <div style={{ fontSize: ".72rem", color: "#6b7280" }}>{it.name}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div style={{ fontSize: "2.8rem", letterSpacing: 14 }}>🎉 🎂 🍽️ 🎊 🥳</div>
+        </div>
+      );
+    }
+
+    // =====================================================================
+    // MAIN APP
+    // =====================================================================
+    function PrinceHenryParty() {
+      const [phase, setPhase] = useState("intro");
+
+      const [seating,     setSeating]     = useState({});
+      const [selChar,     setSelChar]     = useState(null);
+      const [seatChecked, setSeatChecked] = useState(false);
+      const [seatResult,  setSeatResult]  = useState({});
+      const [seatPassed,  setSeatPassed]  = useState(false);
+
+      const [assigns,     setAssigns]     = useState({});
+      const [selItem,     setSelItem]     = useState(null);
+      const [itemChecked, setItemChecked] = useState(false);
+      const [itemPassed,  setItemPassed]  = useState(false);
+
+      const seatedIds   = Object.values(seating);
+      const allSeated   = seatedIds.length === 6;
+      const allAssigned = CHARS.every((c) => assigns[c.id]);
+
+      const displaySeating = allSeated ? seating : DEFAULT_SEATING;
+
+      // ── Seating handlers ──────────────────────────────────────────────
+      const pickChar = (charId) => {
+        if (seatPassed) return;
+        setSeatChecked(false);
+        if (selChar === charId) { setSelChar(null); return; }
+        const ns = { ...seating };
+        Object.keys(ns).forEach((s) => { if (ns[s] === charId) delete ns[s]; });
+        setSeating(ns);
+        setSelChar(charId);
+      };
+
+      const clickSeat = (seatId) => {
+        if (seatPassed) return;
+        setSeatChecked(false);
+        if (selChar) {
+          const ns = { ...seating };
+          Object.keys(ns).forEach((s) => { if (ns[s] === selChar) delete ns[s]; });
+          ns[seatId] = selChar;
+          setSeating(ns);
+          setSelChar(null);
+        } else if (seating[seatId]) {
+          const ns = { ...seating };
+          delete ns[seatId];
+          setSeating(ns);
+        }
+      };
+
+      const checkSeat = () => {
+        if (!allSeated) return;
+        const matched = VALID_SEATINGS.find((vs) =>
+          ALL_SEATS.every((id) => seating[id] === vs[id])
+        );
+        if (matched) {
+          const res = {};
+          ALL_SEATS.forEach((id) => { res[id] = true; });
+          setSeatResult(res);
+          setSeatChecked(true);
+          setSeatPassed(true);
+        } else {
+          let bestMatch = VALID_SEATINGS[0];
+          let bestScore = -1;
+          VALID_SEATINGS.forEach((vs) => {
+            const score = ALL_SEATS.filter((id) => seating[id] === vs[id]).length;
+            if (score > bestScore) { bestScore = score; bestMatch = vs; }
+          });
+          const res = {};
+          ALL_SEATS.forEach((id) => { res[id] = seating[id] === bestMatch[id]; });
+          setSeatResult(res);
+          setSeatChecked(true);
+          setSeatPassed(false);
+        }
+      };
+
+      const resetSeat = () => {
+        setSeating({}); setSelChar(null);
+        setSeatChecked(false); setSeatResult({});
+      };
+
+      // ── Items handlers ────────────────────────────────────────────────
+      const getAvail = (excludeChar = null) => {
+        const used = {};
+        Object.entries(assigns).forEach(([cId, item]) => {
+          if (cId !== excludeChar) used[item] = (used[item] || 0) + 1;
+        });
+        const av = {};
+        ITEMS.forEach(({ id, count }) => { av[id] = count - (used[id] || 0); });
+        return av;
+      };
+
+      const pickItem = (itemId) => {
+        if (itemPassed) return;
+        setItemChecked(false);
+        setSelItem((prev) => (prev === itemId ? null : itemId));
+      };
+
+      const assignChar = (charId) => {
+        if (itemPassed) return;
+        setItemChecked(false);
+        if (selItem) {
+          const av = getAvail(charId);
+          if (av[selItem] > 0) {
+            setAssigns((prev) => ({ ...prev, [charId]: selItem }));
+            setSelItem(null);
+          }
+        } else if (assigns[charId]) {
+          setAssigns((prev) => { const n = { ...prev }; delete n[charId]; return n; });
+        }
+      };
+
+      const checkItems = () => {
+        if (!allAssigned) return;
+        const ok = CHARS.every((c) => assigns[c.id] === CORRECT_ITEMS[c.id]);
+        setItemChecked(true);
+        if (ok) {
+          setItemPassed(true);
+          setTimeout(() => setPhase("celebration"), 1700);
+        }
+      };
+
+      const resetItems = () => {
+        setAssigns({}); setSelItem(null); setItemChecked(false);
+      };
+
+      const avail = getAvail();
+
+      const makeSeatBtn = (sid) => (
+        <SeatBtn
+          key={sid} seatId={sid}
+          charId={seating[sid]}
+          selChar={selChar}
+          checked={seatChecked}
+          result={seatResult[sid]}
+          onClick={() => clickSeat(sid)}
+        />
+      );
+
+      const makeCharItemBtn = (sid) => {
+        const charId = displaySeating[sid];
+        if (!charId) return <div key={sid} style={{ width: 118, minHeight: 122 }} />;
+        return (
+          <CharItemBtn
+            key={sid} charId={charId}
+            assignedItem={assigns[charId]}
+            selItem={selItem}
+            checked={itemChecked}
+            onClick={() => assignChar(charId)}
+          />
+        );
+      };
+
+      const topRow = TOP_SEATS.map(phase === "seating" ? makeSeatBtn : makeCharItemBtn);
+      const botRow = BOT_SEATS.map(phase === "seating" ? makeSeatBtn : makeCharItemBtn);
+
+      const showFeedback = (phase === "seating" && seatChecked) || (phase === "items" && itemChecked);
+      const isPassed     = phase === "seating" ? seatPassed : itemPassed;
+
+      return (
+        <div style={{ fontFamily: "'Georgia',serif", userSelect: "none", overscrollBehavior: "none" }}>
+          <NavBar phase={phase} setPhase={setPhase} seatPassed={seatPassed} itemPassed={itemPassed} />
+
+          {phase === "intro" && <IntroScreen />}
+
+          {phase === "celebration" && (
+            <CelebrationScreen seating={seating} assigns={assigns} />
+          )}
+
+          {(phase === "seating" || phase === "items") && (
+            <div style={S.pageBg}>
+              <div style={{ display: "flex", gap: 14, padding: "14px 14px 20px", alignItems: "flex-start", flexWrap: "wrap" }}>
+
+                {/* ── LEFT: Clues panel ── */}
+                <div style={S.cluePanel}>
+                  <h3 style={{
+                    margin: "0 0 12px", color: "#1e40af", fontSize: "1.15rem",
+                    borderBottom: "2px solid #bfdbfe", paddingBottom: 8,
+                  }}>
+                    📋 Clues
+                  </h3>
+                  {(phase === "seating" ? SEATING_CLUES : ITEM_CLUES).map((clue, i) => (
+                    <div key={i} style={{ display: "flex", gap: 9, marginBottom: 11, alignItems: "flex-start" }}>
+                      <span style={{
+                        background: "#1e40af", color: "white", borderRadius: "50%",
+                        width: 26, height: 26, minWidth: 26, display: "flex",
+                        alignItems: "center", justifyContent: "center",
+                        fontSize: ".8rem", fontWeight: "bold", marginTop: 1,
+                      }}>{i + 1}</span>
+                      <span style={{ color: "#1f2937", fontSize: ".95rem", lineHeight: 1.6 }}>{clue}</span>
+                    </div>
+                  ))}
+
+                  {phase === "seating" && (
+                    <div style={{ marginTop: 12, background: "#fef9c3", borderRadius: 10, padding: "10px 12px", border: "1px solid #fbbf24" }}>
+                      <p style={{ margin: 0, fontSize: ".82rem", color: "#92400e", fontWeight: "bold" }}>💡 Key words:</p>
+                      <p style={{ margin: "5px 0 0", fontSize: ".82rem", color: "#78350f", lineHeight: 1.7 }}>
+                        <strong>opposite</strong> = across the table<br />
+                        <strong>between</strong> = in the middle<br />
+                        <strong>next to</strong> = beside
+                      </p>
+                    </div>
+                  )}
+                  {phase === "items" && (
+                    <div style={{ marginTop: 12, background: "#fef9c3", borderRadius: 10, padding: "10px 12px", border: "1px solid #fbbf24" }}>
+                      <p style={{ margin: 0, fontSize: ".82rem", color: "#92400e", fontWeight: "bold" }}>💡 Remember:</p>
+                      <p style={{ margin: "5px 0 0", fontSize: ".82rem", color: "#78350f", lineHeight: 1.6 }}>
+                        Tap a character to <strong>remove</strong> their item if you made a mistake!
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* ── RIGHT: Interactive area ── */}
+                <div style={{ flex: 1, minWidth: 0 }}>
+
+                  <TableLayout topRow={topRow} botRow={botRow} />
+
+                  {/* BANK */}
+                  <div style={S.interactBox}>
+                    {phase === "seating" ? (
+                      <>
+                        <p style={{ margin: "0 0 12px", fontWeight: "bold", textAlign: "center", color: "#1f2937", fontSize: "1rem" }}>
+                          {selChar
+                            ? `✨ Now tap an empty chair to place ${gc(selChar)?.name}!`
+                            : "👆 Tap a name to select, then tap a chair to place them"}
+                        </p>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center" }}>
+                          {CHARS.map((c) => {
+                            const isSeated = seatedIds.includes(c.id);
+                            const isSel    = selChar === c.id;
+                            return (
+                              <button
+                                key={c.id}
+                                onClick={() => pickChar(c.id)}
+                                style={{
+                                  ...touchBtn,
+                                  padding: "11px 18px", borderRadius: 14,
+                                  fontSize: "1rem", fontWeight: "bold",
+                                  minHeight: 54, minWidth: 128,
+                                  background: isSel ? "#fef9c3" : isSeated ? "#f3f4f6" : c.bg,
+                                  border: isSel ? "4px solid #f59e0b" : `2px solid ${isSeated ? "#9ca3af" : c.border}`,
+                                  opacity: isSeated && !isSel ? .7 : 1,
+                                  transform: isSel ? "scale(1.07)" : "scale(1)",
+                                  boxShadow: isSel ? "0 6px 20px rgba(245,158,11,.44)" : "0 2px 6px rgba(0,0,0,.07)",
+                                  transition: "all .15s", color: "#1f2937",
+                                }}
+                              >
+                                {c.emoji} {c.name}
+                                {isSeated && !isSel && (
+                                  <span style={{ fontSize: ".72rem", color: "#16a34a", marginLeft: 5 }}>✓</span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <p style={{ margin: "0 0 12px", fontWeight: "bold", textAlign: "center", color: "#1f2937", fontSize: "1rem" }}>
+                          {selItem
+                            ? `✨ Now tap a person to give them the ${ITEMS.find((i) => i.id === selItem)?.name}!`
+                            : "👆 Tap an item to select, then tap a person to assign it"}
+                        </p>
+                        <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
+                          {ITEMS.map((item) => {
+                            const a     = avail[item.id];
+                            const isSel = selItem === item.id;
+                            const out   = a <= 0;
+                            return (
+                              <button
+                                key={item.id}
+                                onClick={() => !out && pickItem(item.id)}
+                                style={{
+                                  ...touchBtn,
+                                  padding: "10px 14px", borderRadius: 14,
+                                  cursor: out ? "not-allowed" : "pointer",
+                                  minHeight: 74, minWidth: 100,
+                                  background: isSel ? "#fef9c3" : out ? "#f3f4f6" : "white",
+                                  border: isSel ? "4px solid #f59e0b" : `2px solid ${out ? "#d1d5db" : "#93c5fd"}`,
+                                  opacity: out ? .42 : 1,
+                                  transform: isSel ? "scale(1.07)" : "scale(1)",
+                                  boxShadow: isSel ? "0 6px 20px rgba(245,158,11,.44)" : "0 2px 6px rgba(0,0,0,.07)",
+                                  transition: "all .15s", display: "flex",
+                                  flexDirection: "column", alignItems: "center", gap: 2,
+                                }}
+                              >
+                                <span style={{ fontSize: "2rem", lineHeight: 1 }}>{item.emoji}</span>
+                                <span style={{ fontSize: ".88rem", fontWeight: "bold", color: "#374151" }}>{item.name}</span>
+                                {item.count > 1 && (
+                                  <span style={{ fontSize: ".72rem", color: out ? "#9ca3af" : "#6b7280" }}>
+                                    {a} left
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {/* ACTION BUTTONS */}
+                  <div style={{ display: "flex", gap: 12, justifyContent: "center", marginBottom: 14, flexWrap: "wrap" }}>
+                    <button
+                      onClick={phase === "seating" ? resetSeat : resetItems}
+                      style={S.btn(true, "#ef4444")}
+                    >
+                      🔄 Reset
+                    </button>
+                    <button
+                      onClick={phase === "seating" ? checkSeat : checkItems}
+                      disabled={phase === "seating" ? !allSeated : !allAssigned}
+                      style={S.btn(phase === "seating" ? allSeated : allAssigned)}
+                    >
+                      ✅ Check Answers
+                    </button>
+                  </div>
+
+                  {/* FEEDBACK BANNER */}
+                  {showFeedback && (
+                    <div style={{
+                      borderRadius: 18, padding: "16px 20px", textAlign: "center",
+                      background: isPassed ? "#dcfce7" : "#fee2e2",
+                      border: `3px solid ${isPassed ? "#16a34a" : "#dc2626"}`,
+                      boxShadow: "0 4px 20px rgba(0,0,0,.1)",
+                    }}>
+                      {isPassed ? (
+                        phase === "seating" ? (
+                          <>
+                            <p style={{ margin: "0 0 14px", fontSize: "1.45rem", fontWeight: "bold", color: "#166534" }}>
+                              🎉 Perfect! Everyone is in the right seat!
+                            </p>
+                            <button
+                              onClick={() => setPhase("items")}
+                              style={{
+                                ...touchBtn,
+                                padding: "14px 40px", borderRadius: 16,
+                                background: "linear-gradient(135deg,#7c3aed,#4c1d95)",
+                                color: "white", fontWeight: "bold", fontSize: "1.2rem",
+                                border: "none",
+                                boxShadow: "0 6px 22px rgba(124,58,237,.45)",
+                              }}
+                            >
+                              🔍 Next: What's Missing? →
+                            </button>
+                          </>
+                        ) : (
+                          <p style={{ margin: 0, fontSize: "1.4rem", fontWeight: "bold", color: "#166534" }}>
+                            🎊 Amazing! All items found! Loading celebration...
+                          </p>
+                        )
+                      ) : (
+                        <>
+                          <p style={{ margin: "0 0 6px", fontSize: "1.2rem", fontWeight: "bold", color: "#991b1b" }}>
+                            ❌ Not quite right! Some answers need fixing.
+                          </p>
+                          <p style={{ margin: 0, fontSize: ".95rem", color: "#7f1d1d" }}>
+                            Look at the red ❌ marks, re-read the clues, and try again!
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // =====================================================================
+    // MOUNT
+    // =====================================================================
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<PrinceHenryParty />);
+  </script>
+</body>
+</html>
